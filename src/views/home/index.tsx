@@ -74,7 +74,8 @@ const GameSandbox: FC = () => {
     "https://www.dropbox.com/scl/fi/8w8w60vv728h0qn2wnm8x/pause.png?rlkey=tm4es5tvem21fow9u2gu1wi4r&st=pj7oujj9&raw=1",
 
     // Audio (optional, preload can be handled differently)
-    "https://www.dropbox.com/scl/fi/85ft7oiegh07bctl08s7d/soundtrack1.mp3?rlkey=2y9d9swkaldrwc91ujtx1desg&st=r8938f79&raw=1",
+    // "https://www.dropbox.com/scl/fi/85ft7oiegh07bctl08s7d/soundtrack1.mp3?rlkey=2y9d9swkaldrwc91ujtx1desg&st=r8938f79&raw=1",
+    "https://www.dropbox.com/scl/fi/83j4ayl1igqmogfxfvsrb/soundtrack2.mp3?rlkey=vxrbuh3e4onog3uop2x52ffej&st=7r95e7ej&raw=1",
   ];
 
   const [preloaded, setPreloaded] = useState(false);
@@ -783,7 +784,7 @@ const helpSwipeStartY = useRef<number | null>(null);
       {/* Soundtrack */}
       <audio
         ref={audioRef}
-        src="https://www.dropbox.com/scl/fi/85ft7oiegh07bctl08s7d/soundtrack1.mp3?rlkey=2y9d9swkaldrwc91ujtx1desg&st=r8938f79&raw=1"
+        src="https://www.dropbox.com/scl/fi/83j4ayl1igqmogfxfvsrb/soundtrack2.mp3?rlkey=vxrbuh3e4onog3uop2x52ffej&st=7r95e7ej&raw=1"
         loop
       />
 
