@@ -54,6 +54,32 @@ export const HomeView: FC = () => {
 
 import { useEffect, useRef } from 'react';
 const GameSandbox: FC = () => {
+  const IMAGE_URLS = [
+    // Start screen
+    "https://www.dropbox.com/scl/fi/s9adurnt9rxw9yguc2w91/start-bg-starry.jpg?rlkey=zmvi3udwgqcrhpxyc13mldduj&st=fzm9y9vl&raw=1",
+    "https://www.dropbox.com/scl/fi/7eo0dlcxyot3hi7ccivip/help-rnd-btn.png?rlkey=kv068sjz9p3abje1jm83w4a9n&st=bh9y4c67&raw=1",
+    "https://www.dropbox.com/scl/fi/d83zax14lnb03un9mwave/moon-dotted.png?rlkey=3o31dpfvsnno2d0ag11f8konz&st=y2x29ktg&raw=1",
+    "https://www.dropbox.com/scl/fi/9cnygayoh154rw5ijh9ez/title-rocket.png?rlkey=pp4fw165thacw3m8axzaqu5hv&st=xd04ptex&raw=1",
+    "https://www.dropbox.com/scl/fi/udi8g76kou6f24nt4z11z/resume-journey.png?rlkey=jvzwi6kr25iizlrx6gj97fv8&st=spov4lmr&raw=1",
+
+    // Sound buttons
+    "https://www.dropbox.com/scl/fi/ib95ccs7gxfk97v5z4r1g/sound-btn.png?rlkey=ji3xgx4efps4etplcntmpppvi&st=xeqbxprs&raw=1",
+    "https://www.dropbox.com/scl/fi/x78ghjkf6ws5lwp2qw8n9/no-sound-btn.png?rlkey=1dlldts11jnsa9pdlwnq96npp&st=igdvmv57&raw=1",
+
+    // Main game
+    "https://www.dropbox.com/scl/fi/o4gbi1mfsga6jz3rj9yz3/bg.jpg?rlkey=k8n68q0r5aetk8lhmf3c6i32t&st=3pjzcyp7&raw=1",
+    "https://www.dropbox.com/scl/fi/r88t22pyvnwmdoist0wha/rocket.png?rlkey=k0x2zn8qdg068836xcrtb5kuk&st=piq9ut0w&raw=1",
+
+    // Pause button
+    "https://www.dropbox.com/scl/fi/8w8w60vv728h0qn2wnm8x/pause.png?rlkey=tm4es5tvem21fow9u2gu1wi4r&st=pj7oujj9&raw=1",
+
+    // Audio (optional, preload can be handled differently)
+    "https://www.dropbox.com/scl/fi/85ft7oiegh07bctl08s7d/soundtrack1.mp3?rlkey=2y9d9swkaldrwc91ujtx1desg&st=r8938f79&raw=1",
+  ];
+
+  const [preloaded, setPreloaded] = useState(false);
+
+
   const [showHelp, setShowHelp] = useState(false);
   
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -114,7 +140,29 @@ const helpSwipeStartY = useRef<number | null>(null);
   const levelConfig = LEVELS[level];
 
   useEffect(() => {
-    if (!started || paused || gameOver || levelComplete) return;
+    const preloadAll = async () => {
+      await Promise.all(
+        IMAGE_URLS.map(url =>
+          new Promise<void>((resolve, reject) => {
+            const img = new Image();
+            img.src = url;
+            img.onload = () => resolve();
+            img.onerror = () => {
+              console.warn("Failed to load", url);
+              resolve(); // ignore errors
+            };
+          })
+        )
+      );
+      setPreloaded(true);
+    };
+
+  preloadAll();
+}, []);
+
+
+  useEffect(() => {
+    if (!started || paused || gameOver || levelComplete || finalWin) return;
 
     const redSpawner = setInterval(() => {
       setReds((r) => [...r, { x: Math.random() * 90, y: 0, id: Date.now() }]);
@@ -131,10 +179,22 @@ const helpSwipeStartY = useRef<number | null>(null);
   }, [started, paused, gameOver, levelComplete, level]);
 
   useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === "l") {
+        setLevel(9);
+        setLevelComplete(false);
+        setFinalWin(true);
+        setStarted(true);
+      }
+    };
+
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, []);
+
+
+  useEffect(() => {
     if (!started || paused || gameOver || levelComplete) return;
-
-
-
     
     const tick = setInterval(() => {
       setReds((r) =>
@@ -185,7 +245,14 @@ const helpSwipeStartY = useRef<number | null>(null);
   }, [strikes]);
 
   useEffect(() => {
-    if (greens >= levelConfig.greens) setLevelComplete(true);
+    if (greens >= levelConfig.greens) {
+      if (level === 9) {
+        setFinalWin(true);        // 🌕 FINAL SCREEN IMMEDIATELY
+      } else {
+        setLevelComplete(true);  // ✅ Normal levels
+      }
+    }
+
   }, [greens]);
 
    useEffect(() => {
@@ -206,18 +273,21 @@ const helpSwipeStartY = useRef<number | null>(null);
     setPaused(false);
   };
 
+  const [finalWin, setFinalWin] = useState(false);
+
   const nextLevel = () => {
     if (level === 9) {
       const next = moonShards + 1;
       setMoonShards(next);
       localStorage.setItem("moonShards", String(next));
-      setStarted(false);
-      setLevel(0);
+      setLevelComplete(false);
+      setFinalWin(true);
     } else {
       setLevel((l) => l + 1);
       resetLevel();
     }
   };
+
 
   return (
     <>
@@ -230,10 +300,68 @@ const helpSwipeStartY = useRef<number | null>(null);
           justify-content: center;
           align-items: center;
         }
+
+        .loading-screen {
+          position: fixed;
+          inset: 0;
+          background: linear-gradient(to bottom, #1e1b17, #3b2f1c);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          flex-direction: column;
+          z-index: 1000; /* above everything */
+          overflow: hidden;
+        }
+
+        .loading-stars {
+          position: absolute;
+          inset: 0;
+          background-image: url('https://www.dropbox.com/scl/fi/s9adurnt9rxw9yguc2w91/start-bg-starry.jpg?rlkey=zmvi3udwgqcrhpxyc13mldduj&st=fzm9y9vl&raw=1');
+          background-size: cover;
+          background-position: center;
+          opacity: 0.25;
+          z-index: 1;
+        }
+
+        .loading-moon {
+          position: relative;
+          z-index: 2;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 16px;
+        }
+
+        .loading-title {
+          font-size: 2rem;
+          font-weight: bold;
+          color: #f5f0e1;
+          text-align: center;
+          text-shadow: 0 0 12px #9c8c6b;
+        }
+
+        .loading-text {
+          font-size: 1rem;
+          color: #d6c9b0;
+          text-align: center;
+        }
+
+        .loading-spinner {
+          width: 48px;
+          height: 48px;
+          border: 4px solid #9c8c6b;
+          border-top-color: transparent;
+          border-radius: 50%;
+          animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+          to { transform: rotate(360deg); }
+        }
+
         .game-canvas {
-          width: min(100vw, 420px);
-          height: min(100vh, 820px);
-          aspect-ratio: 9 / 16;
+          width: 360px;
+          height: 640px;
           background: #3b2f1c;
           position: relative;
           overflow: hidden;
@@ -282,6 +410,9 @@ const helpSwipeStartY = useRef<number | null>(null);
           line-height: 1.2;
           margin-top: 40px;
           margin-bottom: 20px;
+
+          // color: #f5f0e1;
+          text-shadow: 0 0 12px #9c8c6b;
         }
 
 
@@ -465,9 +596,9 @@ const helpSwipeStartY = useRef<number | null>(null);
         }
 
         .hud-pill {
-          padding: 0.6em 1.2em;
+          padding: 10px 18px;
           border-radius: 999px;
-          font-size: clamp(11px, 3vw, 14px);
+          font-size: 12px;
           font-weight: bold;
         }
 
@@ -540,7 +671,7 @@ const helpSwipeStartY = useRef<number | null>(null);
           left: 12px;
           right: 12px;
 
-          height: clamp(48px, 10vw, 64px);
+          height: 56px;
           background: #1f2937;
           border-radius: 999px;
 
@@ -624,22 +755,29 @@ const helpSwipeStartY = useRef<number | null>(null);
         .btn.danger { background: #ef4444; color: white; }
         .btn.neutral { background: #6b7280; color: black; }
 
-        @media (max-width: 768px) {
-          .game-root {
-          align-items: stretch;
-          justify-content: stretch;        
-          }
+        /* 🎉 FINAL WIN CONFETTI */
+        .confetti {
+          position: absolute;
+          inset: 0;
+          pointer-events: none;
+          overflow: hidden;
+        }
 
-          .game-canvas {
-            width: 100vw;
-            height: 100svh;
-            border-radius: 0;
+        .confetti span {
+          position: absolute;
+          width: 8px;
+          height: 14px;
+          background: hsl(var(--hue), 80%, 60%);
+          top: -20px;
+          animation: confettiFall linear infinite;
+        }
+
+        @keyframes confettiFall {
+          to {
+            transform: translateY(120vh) rotate(720deg);
           }
         }
-        .control-btn, .help-button, .sound-button {
-          min-width: 48px;
-          min-height: 48px;
-        }
+
       `}</style>
 
       {/* Soundtrack */}
@@ -650,287 +788,338 @@ const helpSwipeStartY = useRef<number | null>(null);
       />
 
       <div className="game-root">
-        <div className="game-canvas">
-          {!started && (
-            <div className="start-screen">
-              <div className="stars-bg" />
+        {!preloaded ? (
+          <div className="loading-screen">
+            <div className="loading-stars" />
+            <div className="loading-moon">
+              <h1 className="loading-title">Journey to the Moon</h1>
+              <p className="loading-text">Loading assets…</p>
+              <div className="loading-spinner" />
+            </div>
+          </div>
+           ) : (
+              <div className="game-canvas">
+                {!started && (
+                  <div className="start-screen">
+                    <div className="stars-bg" />
 
-              {/* Help Button */}
-              <button
-                className="help-button"
-                onClick={() => setShowHelp(true)}
-              >
-                <img
-                  src="https://www.dropbox.com/scl/fi/7eo0dlcxyot3hi7ccivip/help-rnd-btn.png?rlkey=kv068sjz9p3abje1jm83w4a9n&st=bh9y4c67&raw=1"
-                  alt="❓"
-                  className="icon-img"
-                />
-              </button>
-
-
-              {/* Moon */}
-              <div
-                className="moon"
-                style={{
-                  backgroundImage: "url('https://www.dropbox.com/scl/fi/d83zax14lnb03un9mwave/moon-dotted.png?rlkey=3o31dpfvsnno2d0ag11f8konz&st=y2x29ktg&raw=1')",
-                }}
-              >
-                <div className="moon-title-wrap">
-                  <img
-                    src="https://www.dropbox.com/scl/fi/9cnygayoh154rw5ijh9ez/title-rocket.png?rlkey=pp4fw165thacw3m8axzaqu5hv&st=xd04ptex&raw=1"
-                    alt="Rocket"
-                    className="title-rocket"
-                  />
-
-                  <div className="moon-title">
-                    Journey to<br />the Moon
-                  </div>
-                </div>
-
-
-                <button
-                  className="start-btn"
-                  onClick={() => {
-                    resetLevel();
-                    setStarted(true);
-
-                    if (audioRef.current && !soundOn) {
-                      audioRef.current.volume = 0.3;
-                      audioRef.current.play().catch(() => {
-                        console.warn("Browser blocked autoplay");
-                      });
-                      setSoundOn(true);
-                    }
-                  }}
-                >
-                  START
-                </button>
-
-              </div>
-
-              <button className="sound-button" onClick={toggleSound}>
-                <img
-                  src={soundOn ? "https://www.dropbox.com/scl/fi/ib95ccs7gxfk97v5z4r1g/sound-btn.png?rlkey=ji3xgx4efps4etplcntmpppvi&st=xeqbxprs&raw=1" : "https://www.dropbox.com/scl/fi/x78ghjkf6ws5lwp2qw8n9/no-sound-btn.png?rlkey=1dlldts11jnsa9pdlwnq96npp&st=igdvmv57&raw=1"}
-                  alt="🔊"
-                  className="icon-img"
-                />
-              </button>
-
-
-
-              {/* How To Play Overlay */}
-              {showHelp && (
-                <div
-                  className="overlay"
-                  onClick={() => setShowHelp(false)}
-                  onTouchStart={(e) => (helpSwipeStartY.current = e.touches[0].clientY)}
-                  onTouchEnd={(e) => {
-                    if (helpSwipeStartY.current === null) return;
-                    const diff = e.changedTouches[0].clientY - helpSwipeStartY.current;
-                    if (diff > 80) setShowHelp(false);
-                    helpSwipeStartY.current = null;
-                  }}
-                >
-                  <div
-                    className="modal-card"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <img
-                      src="https://www.dropbox.com/scl/fi/7eo0dlcxyot3hi7ccivip/help-rnd-btn.png?rlkey=kv068sjz9p3abje1jm83w4a9n&st=4zb8iskb&raw=1"
-                      alt="❓"
-                      className="help-icon"
-                    />
-
-                    <h2>How To Play</h2>
-
-                    <ul>
-                      <li>Drag the control to guide your rocket 🚀</li>
-                      <li>Collect green boosts 🟢</li>
-                      <li>Avoid red hazards 🔴</li>
-                      <li>Reach the moon to earn shards 🌙</li>
-                    </ul>
-
+                    {/* Help Button */}
                     <button
-                      className="resume-btn"
-                      onClick={() => {
-                        tapFeedback();
-                        setShowHelp(false);
-                      }}
+                      className="help-button"
+                      onClick={() => setShowHelp(true)}
                     >
                       <img
-                        src="https://www.dropbox.com/scl/fi/udi8g76kou6f24nt4z11z/resume-journey.png?rlkey=jvzwi6kr25iizlrx6gj97fv8i&st=spov4lmr&raw=1"
-                        alt="Resume"
+                        src="https://www.dropbox.com/scl/fi/7eo0dlcxyot3hi7ccivip/help-rnd-btn.png?rlkey=kv068sjz9p3abje1jm83w4a9n&st=bh9y4c67&raw=1"
+                        alt="❓"
+                        className="icon-img"
                       />
                     </button>
-                  </div>
-                </div>
-              )}
-
-            </div>
-          )}
 
 
-          {started && (
-            <>
-            <div className='game-viewport'>
-              <div className="game-frame">
-                <div className="hud">
-                  <div className="hud-pill green">
-                    Greens: {greens}/{levelConfig.greens}
-                  </div>
-
-                  <div className="hud-pill red">
-                    {"📉".repeat(strikes || 0)}
-                  </div>
-
-                  <div className="hud-pill brown">
-                    🌙 {moonShards}
-                  </div>
-                </div>
-
-                <div className="game-area">
-                  <div
-                    className="rocket"
-                    style={{ left: `${rocketX}%` }}
-                  >
-                    <img
-                      src="https://www.dropbox.com/scl/fi/r88t22pyvnwmdoist0wha/rocket.png?rlkey=k0x2zn8qdg068836xcrtb5kuk&st=piq9ut0w&raw=1"
-                      alt="🚀"
-                    />
-                  </div>
-
-
-                  {reds.map(o => (
-                    <div key={o.id} className="orb red" style={{ left: `${o.x}%`, top: `${o.y}%` }}>🔴</div>
-                  ))}
-
-                  {greensOrbs.map(o => (
-                    <div key={o.id} className="orb green" style={{ left: `${o.x}%`, top: `${o.y}%` }}>🟢</div>
-                  ))}
-                </div>
-
-                <div className="slider">
-                  {/* Sound Button */}
-                  <button
-                    className="control-btn"
-                    onClick={toggleSound}
-                  >
-                    <img
-                      src={soundOn
-                        ? "https://www.dropbox.com/scl/fi/ib95ccs7gxfk97v5z4r1g/sound-btn.png?rlkey=ji3xgx4efps4etplcntmpppvi&st=idxyqdqj&raw=1"
-                        : "https://www.dropbox.com/scl/fi/x78ghjkf6ws5lwp2qw8n9/no-sound-btn.png?rlkey=1dlldts11jnsa9pdlwnq96npp&st=n7biflqs&raw=1"}
-                      alt="🔊"
-                    />
-                  </button>
-
-                  {/* Slider track */}
-                  <div
-                    className="slider-track"
-                    onMouseMove={(e) => {
-                      if (paused) return;
-                      const r = e.currentTarget.getBoundingClientRect();
-                      setRocketX(Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100)));
-                    }}
-                    onTouchMove={(e) => {
-                      if (paused) return;
-                      const r = e.currentTarget.getBoundingClientRect();
-                      setRocketX(Math.min(100, Math.max(0, ((e.touches[0].clientX - r.left) / r.width) * 100)));
-                    }}
-                  >
-                    <div className="slider-knob" style={{ left: `${rocketX}%` }} />
-                  </div>
-
-                  {/* Pause */}
-                  <button
-                    className="control-btn"
-                    onClick={() => setPaused(true)}
-                  >
-                    <img
-                      src="https://www.dropbox.com/scl/fi/8w8w60vv728h0qn2wnm8x/pause.png?rlkey=tm4es5tvem21fow9u2gu1wi4r&st=pj7oujj9&raw=1"
-                      alt="⏸"
-                      className="icon-img"/>
-                  </button>
-                </div>
-                {/* Pause Overlay */}
-                {paused && (
-                  <div
-                    className="overlay"
-                    onClick={() => setPaused(false)}
-                    onTouchStart={(e) => (helpSwipeStartY.current = e.touches[0].clientY)}
-                    onTouchEnd={(e) => {
-                      if (helpSwipeStartY.current === null) return;
-                      const diff = e.changedTouches[0].clientY - helpSwipeStartY.current;
-                      if (diff > 80) setPaused(false);
-                      helpSwipeStartY.current = null;
-                    }}
-                  >
+                    {/* Moon */}
                     <div
-                      className="modal-card"
-                      onClick={(e) => e.stopPropagation()}
+                      className="moon"
+                      style={{
+                        backgroundImage: "url('https://www.dropbox.com/scl/fi/d83zax14lnb03un9mwave/moon-dotted.png?rlkey=3o31dpfvsnno2d0ag11f8konz&st=y2x29ktg&raw=1')",
+                      }}
                     >
-                      <h2>⏸ Paused</h2>
+                      <div className="moon-title-wrap">
+                        <img
+                          src="https://www.dropbox.com/scl/fi/9cnygayoh154rw5ijh9ez/title-rocket.png?rlkey=pp4fw165thacw3m8axzaqu5hv&st=xd04ptex&raw=1"
+                          alt="Rocket"
+                          className="title-rocket"
+                        />
+
+                        <div className="moon-title">
+                          Journey to<br />the Moon
+                        </div>
+                      </div>
+
 
                       <button
-                        className="btn primary"
+                        className="start-btn"
                         onClick={() => {
-                          tapFeedback();
-                          setPaused(false);
-                        }}
-                      >
-                        Resume
-                      </button>
-
-                      <button
-                        className="btn neutral"
-                        onClick={() => {
-                          tapFeedback();
                           resetLevel();
+                          setStarted(true);
+
+                          if (audioRef.current && !soundOn) {
+                            audioRef.current.volume = 0.3;
+                            audioRef.current.play().catch(() => {
+                              console.warn("Browser blocked autoplay");
+                            });
+                            setSoundOn(true);
+                          }
                         }}
                       >
-                        Restart
+                        START
                       </button>
 
-                      <button
-                        className="btn neutral"
-                        onClick={() => {
-                          tapFeedback();
-                          setStarted(false);
-                          setPaused(false);
+                    </div>
+
+                    <button className="sound-button" onClick={toggleSound}>
+                      <img
+                        src={soundOn ? "https://www.dropbox.com/scl/fi/ib95ccs7gxfk97v5z4r1g/sound-btn.png?rlkey=ji3xgx4efps4etplcntmpppvi&st=xeqbxprs&raw=1" : "https://www.dropbox.com/scl/fi/x78ghjkf6ws5lwp2qw8n9/no-sound-btn.png?rlkey=1dlldts11jnsa9pdlwnq96npp&st=igdvmv57&raw=1"}
+                        alt="🔊"
+                        className="icon-img"
+                      />
+                    </button>
+
+
+
+                    {/* How To Play Overlay */}
+                    {showHelp && (
+                      <div
+                        className="overlay"
+                        onClick={() => setShowHelp(false)}
+                        onTouchStart={(e) => (helpSwipeStartY.current = e.touches[0].clientY)}
+                        onTouchEnd={(e) => {
+                          if (helpSwipeStartY.current === null) return;
+                          const diff = e.changedTouches[0].clientY - helpSwipeStartY.current;
+                          if (diff > 80) setShowHelp(false);
+                          helpSwipeStartY.current = null;
                         }}
                       >
-                        Go Home
-                      </button>
-                    </div>
+                        <div
+                          className="modal-card"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <img
+                            src="https://www.dropbox.com/scl/fi/7eo0dlcxyot3hi7ccivip/help-rnd-btn.png?rlkey=kv068sjz9p3abje1jm83w4a9n&st=4zb8iskb&raw=1"
+                            alt="❓"
+                            className="help-icon"
+                          />
+
+                          <h2>How To Play</h2>
+
+                          <ul>
+                            <li>Drag the control to guide your rocket 🚀</li>
+                            <li>Collect green boosts 🟢</li>
+                            <li>Avoid red hazards 🔴</li>
+                            <li>Reach the moon to earn shards 🌙</li>
+                          </ul>
+
+                          <button
+                            className="resume-btn"
+                            onClick={() => {
+                              tapFeedback();
+                              setShowHelp(false);
+                            }}
+                          >
+                            <img
+                              src="https://www.dropbox.com/scl/fi/udi8g76kou6f24nt4z11z/resume-journey.png?rlkey=jvzwi6kr25iizlrx6gj97fv8i&st=spov4lmr&raw=1"
+                              alt="Resume"
+                            />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
                   </div>
                 )}
 
 
-                {(gameOver || levelComplete) && !paused && (
-                  <div className="overlay">
-                    <div className='modal-card'>
-                      {gameOver && (
-                        <>
-                          <h2>❌ Mission Failed</h2>
-                          <button className="btn danger" onClick={resetLevel}>Restart Level</button>
-                        </>
+                {started && (
+                  <>
+                  <div className='game-viewport'>
+                    <div className="game-frame">
+                      <div className="hud">
+                        <div className="hud-pill green">
+                          Greens: {greens}/{levelConfig.greens}
+                        </div>
+
+                        <div className="hud-pill red">
+                          {"📉".repeat(strikes || 0)}
+                        </div>
+
+                        <div className="hud-pill brown">
+                          🌙 {moonShards}
+                        </div>
+                      </div>
+
+                      <div className="game-area">
+                        <div
+                          className="rocket"
+                          style={{ left: `${rocketX}%` }}
+                        >
+                          <img
+                            src="https://www.dropbox.com/scl/fi/r88t22pyvnwmdoist0wha/rocket.png?rlkey=k0x2zn8qdg068836xcrtb5kuk&st=piq9ut0w&raw=1"
+                            alt="🚀"
+                          />
+                        </div>
+
+
+                        {reds.map(o => (
+                          <div key={o.id} className="orb red" style={{ left: `${o.x}%`, top: `${o.y}%` }}>🔴</div>
+                        ))}
+
+                        {greensOrbs.map(o => (
+                          <div key={o.id} className="orb green" style={{ left: `${o.x}%`, top: `${o.y}%` }}>🟢</div>
+                        ))}
+                      </div>
+
+                      <div className="slider">
+                        {/* Sound Button */}
+                        <button
+                          className="control-btn"
+                          onClick={toggleSound}
+                        >
+                          <img
+                            src={soundOn
+                              ? "https://www.dropbox.com/scl/fi/ib95ccs7gxfk97v5z4r1g/sound-btn.png?rlkey=ji3xgx4efps4etplcntmpppvi&st=idxyqdqj&raw=1"
+                              : "https://www.dropbox.com/scl/fi/x78ghjkf6ws5lwp2qw8n9/no-sound-btn.png?rlkey=1dlldts11jnsa9pdlwnq96npp&st=n7biflqs&raw=1"}
+                            alt="🔊"
+                          />
+                        </button>
+
+                        {/* Slider track */}
+                        <div
+                          className="slider-track"
+                          onMouseMove={(e) => {
+                            if (paused) return;
+                            const r = e.currentTarget.getBoundingClientRect();
+                            setRocketX(Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100)));
+                          }}
+                          onTouchMove={(e) => {
+                            if (paused) return;
+                            const r = e.currentTarget.getBoundingClientRect();
+                            setRocketX(Math.min(100, Math.max(0, ((e.touches[0].clientX - r.left) / r.width) * 100)));
+                          }}
+                        >
+                          <div className="slider-knob" style={{ left: `${rocketX}%` }} />
+                        </div>
+
+                        {/* Pause */}
+                        <button
+                          className="control-btn"
+                          onClick={() => setPaused(true)}
+                        >
+                          <img
+                            src="https://www.dropbox.com/scl/fi/8w8w60vv728h0qn2wnm8x/pause.png?rlkey=tm4es5tvem21fow9u2gu1wi4r&st=pj7oujj9&raw=1"
+                            alt="⏸"
+                            className="icon-img"/>
+                        </button>
+                      </div>
+                      {/* Pause Overlay */}
+                      {paused && (
+                        <div
+                          className="overlay"
+                          onClick={() => setPaused(false)}
+                          onTouchStart={(e) => (helpSwipeStartY.current = e.touches[0].clientY)}
+                          onTouchEnd={(e) => {
+                            if (helpSwipeStartY.current === null) return;
+                            const diff = e.changedTouches[0].clientY - helpSwipeStartY.current;
+                            if (diff > 80) setPaused(false);
+                            helpSwipeStartY.current = null;
+                          }}
+                        >
+                          <div
+                            className="modal-card"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <h2>⏸ Paused</h2>
+
+                            <button
+                              className="btn primary"
+                              onClick={() => {
+                                tapFeedback();
+                                setPaused(false);
+                              }}
+                            >
+                              Resume
+                            </button>
+
+                            <button
+                              className="btn neutral"
+                              onClick={() => {
+                                tapFeedback();
+                                resetLevel();
+                              }}
+                            >
+                              Restart
+                            </button>
+
+                            <button
+                              className="btn neutral"
+                              onClick={() => {
+                                tapFeedback();
+                                setStarted(false);
+                                setPaused(false);
+                              }}
+                            >
+                              Go Home
+                            </button>
+                          </div>
+                        </div>
                       )}
 
-                      {levelComplete && (
-                        <>
-                          <h2>🌕 Level {level + 1} Complete!</h2>
-                          <button className="btn primary" onClick={nextLevel}>
-                            {level === 9 ? "Restart Journey" : "Next Level"}
-                          </button>
-                        </>
+
+                      {(gameOver || levelComplete || finalWin) && !paused && (
+                        <div className="overlay">
+                          <div className='modal-card'>
+                            {gameOver && (
+                              <>
+                                <h2>❌ Mission Failed</h2>
+                                <button className="btn danger" onClick={resetLevel}>Restart Level</button>
+                              </>
+                            )}
+
+                            {levelComplete && (
+                              <>
+                                <h2>🌕 Level {level + 1} Complete!</h2>
+                                <button className="btn primary" onClick={nextLevel}>
+                                  {level === 9 ? "Restart Journey" : "Next Level"}
+                                </button>
+                              </>
+                            )}
+
+                            {finalWin && (
+                              <div className="modal-card" style={{ position: "relative" }}>
+                                <div className="confetti">
+                                  {Array.from({ length: 40 }).map((_, i) => (
+                                    <span
+                                      key={i}
+                                      style={{
+                                        left: `${Math.random() * 100}%`,
+                                        animationDuration: `${3 + Math.random() * 2}s`,
+                                        animationDelay: `${Math.random()}s`,
+                                        ['--hue' as any]: Math.random() * 360,
+                                      }}
+                                    />
+                                  ))}
+                                </div>
+
+                                <h2>🎉 Mission Accomplished!</h2>
+                                <p style={{ fontSize: 13, opacity: 0.85 }}>
+                                  You reached the Moon 🚀🌕
+                                </p>
+
+                                <div style={{ fontWeight: "bold" }}>
+                                  +1 Moon Shard Earned
+                                </div>
+
+                                <button
+                                  className="btn primary"
+                                  onClick={() => {
+                                    setFinalWin(false);
+                                    setStarted(false);
+                                    setLevel(0);
+                                    resetLevel();
+                                  }}
+                                >
+                                  Restart Journey
+                                </button>
+                              </div>
+                            )}
+
+                          </div>
+                        </div>
                       )}
                     </div>
                   </div>
+                  </>
                 )}
               </div>
-            </div>
-            </>
-          )}
-        </div>
+        )}
       </div>
     </>
   );
